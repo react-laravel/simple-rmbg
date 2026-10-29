@@ -1,8 +1,30 @@
 @import 'tailwindcss';
 
 :root {
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  --bg-0: #f3efe6;
+  --bg-1: #e7efe8;
+  --ink: #14201a;
+  --ink-muted: #5a6b61;
+  --ink-faint: #8a978e;
+  --surface: rgba(255, 252, 246, 0.78);
+  --surface-solid: #fffdf8;
+  --line: rgba(20, 32, 26, 0.12);
+  --line-strong: rgba(20, 32, 26, 0.22);
+  --accent: #1f6b4f;
+  --accent-soft: #d7ece2;
+  --accent-ink: #0d3d2c;
+  --danger: #9b2c2c;
+  --danger-soft: #f6e0e0;
+  --shadow: 0 18px 50px rgba(20, 32, 26, 0.08);
+  --radius: 1.25rem;
+}
+
+@theme inline {
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --color-ink: var(--ink);
+  --color-muted: var(--ink-muted);
+  --color-accent: var(--accent);
 }
 
 html,
@@ -12,32 +34,152 @@ body {
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    Helvetica,
-    Arial,
-    sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(31, 107, 79, 0.12), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(180, 140, 80, 0.1), transparent 50%),
+    linear-gradient(165deg, var(--bg-0) 0%, var(--bg-1) 55%, #dfe8e1 100%);
+  background-attachment: fixed;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* 透明背景棋盘格底纹，用于预览抠图结果 */
+body::before {
+  content: '';
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  opacity: 0.35;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.45'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  z-index: 0;
+}
+
+main {
+  position: relative;
+  z-index: 1;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
 .checkerboard {
+  background-color: #ece7dc;
   background-image:
-    linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
-    linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
-    linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
-  background-size: 20px 20px;
+    linear-gradient(45deg, #ddd6c8 25%, transparent 25%),
+    linear-gradient(-45deg, #ddd6c8 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ddd6c8 75%),
+    linear-gradient(-45deg, transparent 75%, #ddd6c8 75%);
+  background-size: 18px 18px;
   background-position:
     0 0,
-    0 10px,
-    10px -10px,
-    -10px 0px;
-  background-color: #1c1c1c;
+    0 9px,
+    9px -9px,
+    -9px 0;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes scan {
+  0% {
+    transform: translateY(-120%);
+  }
+  100% {
+    transform: translateY(220%);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.anim-rise {
+  animation: rise-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-rise-delay-1 {
+  animation-delay: 0.08s;
+}
+
+.anim-rise-delay-2 {
+  animation-delay: 0.16s;
+}
+
+.anim-rise-delay-3 {
+  animation-delay: 0.24s;
+}
+
+.anim-fade {
+  animation: fade-in 0.45s ease both;
+}
+
+.loading-scan {
+  position: absolute;
+  inset-inline: 12%;
+  height: 28%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(31, 107, 79, 0.18),
+    transparent
+  );
+  animation: scan 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.shimmer-bar {
+  background: linear-gradient(
+    90deg,
+    rgba(31, 107, 79, 0.15),
+    rgba(31, 107, 79, 0.45),
+    rgba(31, 107, 79, 0.15)
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-rise,
+  .anim-fade,
+  .loading-scan,
+  .shimmer-bar {
+    animation: none !important;
+  }
 }

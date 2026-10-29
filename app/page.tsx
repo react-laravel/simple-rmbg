@@ -94,57 +94,103 @@ export default function Home() {
   }, [])
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-5 py-10 sm:py-16">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">去背景</h1>
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-5 py-10 sm:py-14">
+      <header className="anim-rise mb-10 flex flex-col gap-3">
+        <p className="text-xs font-medium tracking-[0.22em] text-[var(--accent)] uppercase">
+          Local RMBG-2.0
+        </p>
+        <h1 className="font-display text-4xl leading-none tracking-tight text-[var(--ink)] sm:text-5xl">
+          去背景
+        </h1>
+        <p className="max-w-md text-sm leading-6 text-[var(--ink-muted)]">
+          上传一张图，本地模型自动抠出主体。支持拖拽、点击与粘贴。
+        </p>
       </header>
 
-      <section className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4">
-        <label htmlFor="model-weight" className="mb-2 block text-sm font-medium text-neutral-200">
-          RMBG-2.0 权重
-        </label>
-        <select
-          id="model-weight"
-          value={weight}
-          onChange={(event) => handleWeightChange(event.target.value as ModelWeight)}
-          disabled={loading}
-          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 outline-none focus:border-emerald-500 disabled:opacity-50"
+      <section className="anim-rise anim-rise-delay-1 mb-6 rounded-[1.3rem] border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow)] backdrop-blur-sm sm:p-5">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-medium text-[var(--ink)]">模型精度</h2>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">Q4 更省资源，FP32 精度更高</p>
+          </div>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="模型权重"
+          className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-0)]/80 p-1"
         >
-          <option value="q4">Q4（推荐，约 333 MiB）</option>
-          <option value="fp32">FP32 原始权重（约 977 MiB，速度更慢）</option>
-        </select>
-        <p className="mt-2 text-xs leading-5 text-neutral-500">
-          两项都是最新版 RMBG-2.0；Q4 更节省资源，FP32 保留原始权重精度。
-        </p>
+          {(
+            [
+              { id: 'q4', label: 'Q4', hint: '~333 MiB' },
+              { id: 'fp32', label: 'FP32', hint: '~977 MiB' },
+            ] as const
+          ).map((item) => {
+            const active = weight === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                disabled={loading}
+                onClick={() => handleWeightChange(item.id)}
+                className={`rounded-lg px-3 py-2.5 text-left transition-all duration-200 disabled:opacity-50 ${
+                  active
+                    ? 'bg-[var(--surface-solid)] text-[var(--ink)] shadow-sm ring-1 ring-[var(--line)]'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <span className="block text-sm font-medium">{item.label}</span>
+                <span className="mt-0.5 block text-[11px] opacity-70">{item.hint}</span>
+              </button>
+            )
+          })}
+        </div>
       </section>
 
       {!originalUrl ? (
-        <Dropzone onFile={handleFile} disabled={loading} />
+        <div className="anim-rise anim-rise-delay-2">
+          <Dropzone onFile={handleFile} disabled={loading} error={error} />
+        </div>
       ) : (
         <div className="flex flex-col gap-5">
-          <ResultView originalUrl={originalUrl} resultUrl={resultUrl} loading={loading} />
+          <ResultView
+            originalUrl={originalUrl}
+            resultUrl={resultUrl}
+            loading={loading}
+            bg={bg}
+          />
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 rounded-lg border border-neutral-800 p-1">
+          <div className="anim-rise anim-rise-delay-2 flex flex-wrap items-center gap-3">
+            <div
+              role="group"
+              aria-label="背景"
+              className="flex items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1"
+            >
               <button
                 type="button"
                 onClick={() => handleBgChange('transparent')}
                 disabled={loading}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                  bg === 'transparent' ? 'bg-neutral-700 text-white' : 'text-neutral-400 hover:text-neutral-200'
+                className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50 ${
+                  bg === 'transparent'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
-                透明背景
+                透明
               </button>
               <button
                 type="button"
                 onClick={() => handleBgChange('white')}
                 disabled={loading}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                  bg === 'white' ? 'bg-neutral-700 text-white' : 'text-neutral-400 hover:text-neutral-200'
+                className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50 ${
+                  bg === 'white'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                 }`}
               >
-                白色背景
+                白底
               </button>
             </div>
 
@@ -152,8 +198,8 @@ export default function Home() {
               href={resultUrl ?? undefined}
               download={`removed-bg-${bg}.png`}
               aria-disabled={!resultUrl || loading}
-              className={`rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-neutral-950 transition-colors hover:bg-emerald-400 ${
-                !resultUrl || loading ? 'pointer-events-none opacity-50' : ''
+              className={`inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-[var(--accent-ink)] ${
+                !resultUrl || loading ? 'pointer-events-none opacity-40' : 'shadow-[0_10px_24px_rgba(31,107,79,0.25)]'
               }`}
             >
               下载 PNG
@@ -163,20 +209,26 @@ export default function Home() {
               type="button"
               onClick={reset}
               disabled={loading}
-              className="rounded-lg border border-neutral-700 px-4 py-2 text-sm font-medium text-neutral-300 transition-colors hover:bg-neutral-800 disabled:opacity-50"
+              className="rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-50"
             >
               换一张
             </button>
           </div>
 
           {error && (
-            <p className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-sm text-red-300">
+            <p
+              role="alert"
+              className="anim-fade rounded-xl border border-[var(--danger)]/20 bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]"
+            >
               {error}
             </p>
           )}
         </div>
       )}
 
-      </main>
+      <footer className="anim-rise anim-rise-delay-3 mt-auto pt-12 text-xs text-[var(--ink-faint)]">
+        首次使用会加载所选权重，之后可离线运行。
+      </footer>
+    </main>
   )
 }

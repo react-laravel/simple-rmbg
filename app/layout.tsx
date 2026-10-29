@@ -1,9 +1,22 @@
 import type { Metadata } from 'next'
+import { Fraunces, Outfit } from 'next/font/google'
 import './globals.css'
+
+const outfit = Outfit({
+  subsets: ['latin'],
+  variable: '--font-outfit',
+  display: 'swap',
+})
+
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  variable: '--font-fraunces',
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
   title: '去背景',
-  description: '基于 RMBG-2.0 本地模型的图片去背景应用，支持网页与 API 调用。',
+  description: '本地 RMBG-2.0 去背景，支持网页与 API。',
 }
 
 export default function RootLayout({
@@ -12,8 +25,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="zh-CN">
-      <body>{children}</body>
+    <html lang="zh-CN" className={`${outfit.variable} ${fraunces.variable}`}>
+      <body className="min-h-screen font-sans antialiased">{children}</body>
     </html>
   )
 }
