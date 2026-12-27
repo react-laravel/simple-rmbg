@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 interface DropzoneProps {
   onFile: (file: File) => void
@@ -8,13 +8,21 @@ interface DropzoneProps {
   error?: string | null
 }
 
-const ACCEPT = 'image/jpeg,image/png,image/webp'
+export const ACCEPT = 'image/jpeg,image/png,image/webp'
 const ACCEPT_SET = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const ALLOWED_EXT_RE = /\.(?:jpe?g|png|webp)$/i
 const MAX_BYTES = 15 * 1024 * 1024
 
-function validateFile(file: File): string | null {
-  if (file.type && !ACCEPT_SET.has(file.type)) {
+export function validateImageFile(file: File): string | null {
+  if (file.type) {
+    if (!ACCEPT_SET.has(file.type)) {
+      return '仅支持 JPEG / PNG / WebP'
+    }
+  } else if (!ALLOWED_EXT_RE.test(file.name)) {
     return '仅支持 JPEG / PNG / WebP'
+  }
+  if (file.size === 0) {
+    return '图片文件为空'
   }
   if (file.size > MAX_BYTES) {
     return '图片过大，最大 15MB'
@@ -30,7 +38,7 @@ export default function Dropzone({ onFile, disabled, error }: DropzoneProps) {
   const takeFile = useCallback(
     (file: File | undefined | null) => {
       if (!file || disabled) return
-      const msg = validateFile(file)
+      const msg = validateImageFile(file)
       if (msg) {
         setLocalError(msg)
         return
@@ -40,26 +48,6 @@ export default function Dropzone({ onFile, disabled, error }: DropzoneProps) {
     },
     [disabled, onFile]
   )
-
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      if (disabled) return
-      const items = e.clipboardData?.items
-      if (!items) return
-      for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile()
-          if (file) {
-            e.preventDefault()
-            takeFile(file)
-            return
-          }
-        }
-      }
-    }
-    window.addEventListener('paste', onPaste)
-    return () => window.removeEventListener('paste', onPaste)
-  }, [disabled, takeFile])
 
   const shownError = localError ?? error
 

@@ -23,13 +23,15 @@ async function withInferenceLock<T>(run: () => Promise<T>): Promise<T> {
 }
 
 async function runSegmentation(
-  buffer: Buffer,
+  orientedPng: Buffer,
   width: number,
   height: number,
   model: PreTrainedModel,
   processor: LoadedModel['processor']
 ) {
-  const image = await RawImage.fromBlob(new Blob([new Uint8Array(buffer)]))
+  const image = await RawImage.fromBlob(
+    new Blob([new Uint8Array(orientedPng)], { type: 'image/png' })
+  )
   const modelInputs = await processor(image)
   const sessions = (model as PreTrainedModel & {
     sessions?: { model?: { inputNames?: string[]; outputNames?: string[] } }
@@ -43,15 +45,30 @@ async function runSegmentation(
   const modelOutput = await model(modelInputs)
   const outputTensor = getPrimaryOutputTensor(modelOutput, outputNames)
 
+  const rawData = outputTensor.data
+  if (rawData instanceof Float32Array || rawData instanceof Float64Array) {
+    for (let i = 0; i < rawData.length; i++) {
+      const value = rawData[i]
+      if (value < 0) rawData[i] = 0
+      else if (value > 1) rawData[i] = 1
+    }
+  }
+
   let mask = RawImage.fromTensor(outputTensor.mul(255).to('uint8') as never)
   mask = await mask.resize(width, height)
   return mask.data
 }
 
-function applyMaskToAlpha(rgba: Buffer, maskData: Uint8Array | Uint8ClampedArray) {
+function applyMaskToAlpha(
+  rgba: Buffer,
+  maskData: Uint8Array | Uint8ClampedArray,
+  pixelCount: number
+) {
   const composited = Buffer.from(rgba)
-  for (let i = 0; i < maskData.length; i++) {
-    composited[i * 4 + 3] = maskData[i]
+  const count = Math.min(pixelCount, maskData.length)
+  for (let i = 0; i < count; i++) {
+    const alphaOffset = i * 4 + 3
+    composited[alphaOffset] = Math.round((composited[alphaOffset] * maskData[i]) / 255)
   }
   return composited
 }
@@ -63,22 +80,22 @@ export async function removeBackground(
   const bg = options.bg ?? 'transparent'
   const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input)
 
-  const { data: rgba, info } = await sharp(buffer)
-    .rotate()
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
+  const oriented = sharp(buffer).rotate()
+  const [{ data: rgba, info }, orientedPng] = await Promise.all([
+    oriented.clone().ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+    oriented.clone().png({ compressionLevel: 0 }).toBuffer(),
+  ])
 
   const { width, height } = info
   const maskData = await withInferenceLock(async () => {
     const { model, processor } = await getModel(options.weight)
     try {
-      return await runSegmentation(buffer, width, height, model, processor)
+      return await runSegmentation(orientedPng, width, height, model, processor)
     } finally {
       await unloadModel()
     }
   })
-  const composited = applyMaskToAlpha(rgba, maskData)
+  const composited = applyMaskToAlpha(rgba, maskData, width * height)
 
   const base = sharp(composited, { raw: { width, height, channels: 4 } })
   const png =

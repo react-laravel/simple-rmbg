@@ -165,7 +165,19 @@ export function isModelWeight(value: unknown): value is ModelWeight {
   return typeof value === 'string' && MODEL_WEIGHTS.includes(value as ModelWeight)
 }
 
-export function getModel(weight: ModelWeight = DEFAULT_MODEL_WEIGHT) {
+export function getAvailableLocalWeights(): ModelWeight[] {
+  return MODEL_WEIGHTS.filter((candidate) =>
+    fs.existsSync(getOnnxModelPath(getModelSpec(candidate)))
+  )
+}
+
+export function getDefaultModelWeight(): ModelWeight {
+  const available = getAvailableLocalWeights()
+  if (available.includes(DEFAULT_MODEL_WEIGHT)) return DEFAULT_MODEL_WEIGHT
+  return available[0] ?? DEFAULT_MODEL_WEIGHT
+}
+
+export function getModel(weight: ModelWeight = getDefaultModelWeight()) {
   if (modelPromise && activeWeight !== weight) {
     throw new Error(`模型正在使用 ${activeWeight} 权重，请稍后重试 ${weight}`)
   }
@@ -197,17 +209,16 @@ export async function unloadModel() {
   }
 }
 
-export function getModelRuntimeInfo(weight: ModelWeight = DEFAULT_MODEL_WEIGHT) {
+export function getModelRuntimeInfo(weight: ModelWeight = getDefaultModelWeight()) {
   const spec = getModelSpec(weight)
   const onnxModelPath = getOnnxModelPath(spec)
   const hasHfToken = Boolean(process.env.HF_TOKEN?.trim())
-  const availableWeights = MODEL_WEIGHTS.filter((candidate) =>
-    fs.existsSync(getOnnxModelPath(getModelSpec(candidate)))
-  )
+  const availableWeights = getAvailableLocalWeights()
+  const defaultWeight = getDefaultModelWeight()
   return {
     modelId: spec.id,
     modelWeight: spec.weight,
-    defaultWeight: DEFAULT_MODEL_WEIGHT,
+    defaultWeight,
     availableWeights,
     localPath: spec.localPath,
     onnxModelPath,

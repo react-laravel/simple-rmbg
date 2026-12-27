@@ -1,11 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import Dropzone from '@/components/Dropzone'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Dropzone, { validateImageFile } from '@/components/Dropzone'
 import ResultView from '@/components/ResultView'
 
 type Bg = 'transparent' | 'white'
 type ModelWeight = 'q4' | 'fp32'
+
+interface RuntimeStatus {
+  defaultWeight?: ModelWeight
+  availableWeights?: ModelWeight[]
+  localOnly?: boolean
+}
 
 export default function Home() {
   const [file, setFile] = useState<File | null>(null)
@@ -13,23 +19,63 @@ export default function Home() {
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [bg, setBg] = useState<Bg>('transparent')
   const [weight, setWeight] = useState<ModelWeight>('q4')
+  const [availableWeights, setAvailableWeights] = useState<ModelWeight[] | null>(null)
+  const [localOnly, setLocalOnly] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const weightTouchedRef = useRef(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/remove-bg', { signal: controller.signal })
+      .then((res) => res.json().catch(() => null))
+      .then((data: { runtime?: RuntimeStatus } | null) => {
+        const runtime = data?.runtime
+        if (!runtime) return
+        if (Array.isArray(runtime.availableWeights)) {
+          setAvailableWeights(runtime.availableWeights)
+        }
+        setLocalOnly(Boolean(runtime.localOnly))
+        if (
+          !weightTouchedRef.current &&
+          (runtime.defaultWeight === 'q4' || runtime.defaultWeight === 'fp32')
+        ) {
+          setWeight(runtime.defaultWeight)
+        }
+      })
+      .catch(() => {
+        // 忽略启动检测中断或网络异常
+      })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     return () => {
       if (originalUrl) URL.revokeObjectURL(originalUrl)
+    }
+  }, [originalUrl])
+
+  useEffect(() => {
+    return () => {
       if (resultUrl) URL.revokeObjectURL(resultUrl)
     }
-  }, [originalUrl, resultUrl])
+  }, [resultUrl])
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
 
   const process = useCallback(async (target: File, background: Bg, modelWeight: ModelWeight) => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
     setLoading(true)
     setError(null)
-    setResultUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev)
-      return null
-    })
+    setResultUrl(null)
 
     try {
       const form = new FormData()
@@ -37,32 +83,64 @@ export default function Home() {
       form.append('bg', background)
       form.append('weight', modelWeight)
 
-      const res = await fetch('/api/remove-bg', { method: 'POST', body: form })
+      const res = await fetch('/api/remove-bg', {
+        method: 'POST',
+        body: form,
+        signal: controller.signal,
+      })
       if (!res.ok) {
         const data = await res.json().catch(() => null)
         throw new Error(data?.error ?? `请求失败：HTTP ${res.status}`)
       }
 
       const blob = await res.blob()
+      if (controller.signal.aborted) return
       setResultUrl(URL.createObjectURL(blob))
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        return
+      }
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (abortRef.current === controller) {
+        setLoading(false)
+      }
     }
   }, [])
 
   const handleFile = useCallback(
     (f: File) => {
+      const validationError = validateImageFile(f)
+      if (validationError) {
+        setError(validationError)
+        return
+      }
       setFile(f)
-      setOriginalUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev)
-        return URL.createObjectURL(f)
-      })
+      setOriginalUrl(URL.createObjectURL(f))
       void process(f, bg, weight)
     },
     [bg, process, weight]
   )
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (loading) return
+      const items = e.clipboardData?.items
+      if (!items) return
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const pastedFile = item.getAsFile()
+          if (pastedFile) {
+            e.preventDefault()
+            handleFile(pastedFile)
+            return
+          }
+        }
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [handleFile, loading])
 
   const handleBgChange = useCallback(
     (next: Bg) => {
@@ -74,6 +152,7 @@ export default function Home() {
 
   const handleWeightChange = useCallback(
     (next: ModelWeight) => {
+      weightTouchedRef.current = true
       setWeight(next)
       if (file) void process(file, bg, next)
     },
@@ -81,17 +160,16 @@ export default function Home() {
   )
 
   const reset = useCallback(() => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setLoading(false)
     setFile(null)
-    setOriginalUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev)
-      return null
-    })
-    setResultUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev)
-      return null
-    })
+    setOriginalUrl(null)
+    setResultUrl(null)
     setError(null)
   }, [])
+
+  const downloadDisabled = !resultUrl || loading
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-5 py-10 sm:py-14">
@@ -127,13 +205,23 @@ export default function Home() {
             ] as const
           ).map((item) => {
             const active = weight === item.id
+            const isLocallyReady = availableWeights ? availableWeights.includes(item.id) : null
+            const unavailable = Boolean(localOnly && isLocallyReady === false)
+            const statusText =
+              isLocallyReady === null
+                ? item.hint
+                : isLocallyReady
+                  ? `${item.hint} · 本地就绪`
+                  : localOnly
+                    ? `${item.hint} · 未安装`
+                    : `${item.hint} · 需下载`
             return (
               <button
                 key={item.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                disabled={loading}
+                disabled={loading || unavailable}
                 onClick={() => handleWeightChange(item.id)}
                 className={`rounded-lg px-3 py-2.5 text-left transition-all duration-200 disabled:opacity-50 ${
                   active
@@ -142,7 +230,7 @@ export default function Home() {
                 }`}
               >
                 <span className="block text-sm font-medium">{item.label}</span>
-                <span className="mt-0.5 block text-[11px] opacity-70">{item.hint}</span>
+                <span className="mt-0.5 block text-[11px] opacity-70">{statusText}</span>
               </button>
             )
           })}
@@ -197,9 +285,10 @@ export default function Home() {
             <a
               href={resultUrl ?? undefined}
               download={`removed-bg-${bg}.png`}
-              aria-disabled={!resultUrl || loading}
+              aria-disabled={downloadDisabled}
+              tabIndex={downloadDisabled ? -1 : undefined}
               className={`inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-[var(--accent-ink)] ${
-                !resultUrl || loading ? 'pointer-events-none opacity-40' : 'shadow-[0_10px_24px_rgba(31,107,79,0.25)]'
+                downloadDisabled ? 'pointer-events-none opacity-40' : 'shadow-[0_10px_24px_rgba(31,107,79,0.25)]'
               }`}
             >
               下载 PNG

@@ -1,5 +1,7 @@
 export {
   DEFAULT_MODEL_WEIGHT,
+  getAvailableLocalWeights,
+  getDefaultModelWeight,
   getModelRuntimeInfo,
   isModelWeight,
 } from './bg-removal/model-loader'

@@ -1,5 +1,6 @@
 type OutputTensor = {
   mul: (value: number) => { to: (dtype: string) => unknown }
+  data?: ArrayLike<number>
 }
 
 function asTensor(candidate: unknown): OutputTensor | null {
